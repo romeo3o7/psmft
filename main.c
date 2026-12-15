@@ -66,11 +66,11 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	char path[sizeof("/proc/2147483647/status")];
-	snprintf(path,sizeof(path),"/proc/%d/status",pid);
+	char statusPath[sizeof("/proc/2147483647/status")];
+	snprintf(statusPath,sizeof(statusPath),"/proc/%d/status",pid);
 
-	char pname[256] = "";
-	if (getattr(pname,path,"Name") == -1) return 1;
+	char pname[256] = {0};
+	if (getattr(pname,statusPath,"Name")) return 1;
 
 	if (*pname == '\0') {
 		printf("Value possibly Missing\n");
@@ -78,5 +78,17 @@ int main(int argc, char **argv)
 	}
 
 	printf("process name: %s\n",pname);
+
+	char smapPath[sizeof("/proc/2147483647/smaps_rollup")];
+	snprintf(smapPath,sizeof(smapPath),"/proc/%d/smaps_rollup",pid);
+	char pss[256] = {0};
+	if (getattr(pss,smapPath,"Pss")) return 1;
+
+	if (*pss == '\0') {
+		printf("Value possibly Missing\n");
+		return 1;
+	}
+
+	printf("process memory: %s\n",pss);
 	return 0;
 }
