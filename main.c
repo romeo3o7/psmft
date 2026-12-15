@@ -6,6 +6,8 @@
 #include <ctype.h>
 #include <libproc2/pids.h>
 
+#define ull unsigned long long
+
 typedef struct {
 	int pid;
 	int ppid;
@@ -13,21 +15,61 @@ typedef struct {
 
 typedef struct {
 	Proc *proc;
-	size_t size;
+	size_t len;
 	size_t cap;
 } ArrayList;
 
+
 static int append(ArrayList *list, int pid, int ppid)
 {
-	if (list->size == list->cap) {
+	if (list->len == list->cap) {
 		size_t ncap = list->cap ? list->cap * 2 : 64;
 		Proc *temp = (Proc *)realloc(list->proc,ncap*sizeof(*temp));
 		if (!temp) return 1;
 		list->proc = temp;
 		list->cap = ncap;
 	}
-	list->proc[list->size] = (Proc){ pid, ppid };
-	list->size++;
+	list->proc[list->len] = (Proc){ pid, ppid };
+	list->len++;
+	return 0;
+}
+
+static int takepicture(ArrayList *out)
+{
+	enum pids_item items[] = { PIDS_ID_PID, PIDS_ID_PPID };
+	enum { PID, PPID };
+
+	struct pids_info *info = NULL;
+	if (procps_pids_new(&info, items, sizeof items / sizeof items[0]) < 0)
+		return 1;
+
+	struct pids_fetch *all = procps_pids_reap(info, PIDS_FETCH_TASKS_ONLY);
+	if (!all) {
+		procps_pids_unref(&info);
+		return 1;
+	}
+
+	for (int i = 0; i < all->counts->total; i++) {
+		struct pids_stack *s = all->stacks[i];
+		if (append(out, PIDS_VAL(PID, s_int, s), PIDS_VAL(PPID, s_int, s)) < 0) {
+			procps_pids_unref(&info);
+			return 1;
+		}
+	}
+	procps_pids_unref(&info);
+	return 0;
+}
+
+static int constructtree(const ArrayList *picture, int psroot, ArrayList *pstree)
+{
+	if (append(pstree, psroot, 0) < 0) return 1;
+	for (size_t i = 0; i < pstree->len; i++) {
+		int parent = pstree->proc[i].pid;
+		for (size_t j = 0; j < picture->len; j++) {
+			if (picture->proc[j].ppid != parent) continue;
+			if (append(pstree, picture->proc[j].pid, parent) < 0) return 1;
+		}
+	}
 	return 0;
 }
 
@@ -83,7 +125,7 @@ static int getattr(char *dest, size_t destsize, const char *path, const char *ta
 	return 0;
 }
 
-static int rtpss(int pid, unsigned long long *pss)
+static int rtpss(int pid, ull *pss)
 {
 	char smapPath[sizeof("/proc/2147483647/smaps_rollup")];
 	snprintf(smapPath,sizeof(smapPath),"/proc/%d/smaps_rollup",pid);
@@ -96,7 +138,7 @@ static int rtpss(int pid, unsigned long long *pss)
 	if (!isdigit((unsigned char)charpss[0])) return 1;
 	errno = 0;
 	char *end;
-	unsigned long long v = strtoull(charpss, &end, 10);
+	ull v = strtoull(charpss, &end, 10);
 	if (errno == ERANGE || strcmp(end, " kB") != 0) return 1;
 	*pss = v / 1024;
 	return 0;
@@ -122,15 +164,24 @@ int main(int argc, char **argv)
 		return 0;
 	}
 
-	int pid = strtoint(argv[1]);
-	if (pid <= 0) {
+	int rootpid = strtoint(argv[1]);
+	if (rootpid <= 0) {
 		printf("invalid pid\n");
 		return 1;
 	}
-	if (printPname(pid)) return 1;
-	unsigned long long pss = 0;
-	if (rtpss(pid,&pss)) return 1;
-	printf("process memory: %lluMB\n",pss);
 
+	if (printPname(rootpid)) return 1;
+	ArrayList picture = {0}, pstree = {0};
+	ull pstotalpss = 0;
+	if ( takepicture(&picture) ||
+		constructtree(&picture, rootpid, &pstree)) return 1;
+
+	for (size_t i = 0; i < pstree.len; i++) {
+		int pid = pstree.proc[i].pid;
+		ull pss = 0;
+		if (rtpss(pid,&pss)) return 1;
+		pstotalpss += pss;
+	}
+	printf("total process memory usage = %lluMB\n",pstotalpss);
 	return 0;
 }
