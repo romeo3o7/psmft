@@ -2,6 +2,34 @@
 #include <limits.h>
 #include <string.h>
 #include <ctype.h>
+#include <libproc2/pids.h>
+#define MAX_KIDS 255
+
+// pass 1: scan every process (cheap fields only), collect the children's PIDs
+int find_children(int parent, unsigned *kids, int max)
+{
+	enum pids_item items[] = { PIDS_ID_PID, PIDS_ID_PPID };
+	enum { PID, PPID };
+
+	struct pids_info *info = NULL;
+	if (procps_pids_new(&info, items, 2) < 0) return -1;
+
+	struct pids_fetch *all = procps_pids_reap(info, PIDS_FETCH_TASKS_ONLY);
+	if (!all) {
+		procps_pids_unref(&info);
+		return -1;
+	}
+
+	int n = 0;
+	for (int i = 0; i < all->counts->total && n < max; i++) {
+		struct pids_stack *s = all->stacks[i];
+		if (PIDS_VAL(PPID, s_int, s) != parent) continue;
+		kids[n++] = PIDS_VAL(PID, s_int, s);
+	}
+
+	procps_pids_unref(&info);
+	return n;
+}
 
 int strtoint(char *arg)
 {
@@ -65,7 +93,6 @@ int main(int argc, char **argv)
 		printf("invalid pid\n");
 		return 1;
 	}
-
 	char statusPath[sizeof("/proc/2147483647/status")];
 	snprintf(statusPath,sizeof(statusPath),"/proc/%d/status",pid);
 
@@ -81,14 +108,28 @@ int main(int argc, char **argv)
 
 	char smapPath[sizeof("/proc/2147483647/smaps_rollup")];
 	snprintf(smapPath,sizeof(smapPath),"/proc/%d/smaps_rollup",pid);
-	char pss[256] = {0};
-	if (getattr(pss,smapPath,"Pss")) return 1;
+	char mainpss[256] = {0};
+	if (getattr(mainpss,smapPath,"Pss")) return 1;
 
-	if (*pss == '\0') {
+	if (*mainpss == '\0') {
 		printf("Value possibly Missing\n");
 		return 1;
 	}
+	printf("process memory: %s\n",mainpss);
 
-	printf("process memory: %s\n",pss);
+	unsigned kids[MAX_KIDS];
+	int n = find_children(pid, kids, MAX_KIDS);
+	if (n < 0) return 1;
+	for (int i = 0; i < n; i++) {
+		char kpath[64], name[256] = "", pss[256] = "";
+
+		snprintf(kpath,sizeof(kpath),"/proc/%u/status",kids[i]);
+		if (getattr(name,kpath,"Name") == -1) continue;
+
+		snprintf(kpath,sizeof(kpath),"/proc/%u/smaps_rollup",kids[i]);
+		getattr(pss,kpath,"Pss");
+
+		printf("  child %u %s %s\n", kids[i], name, pss);
+	}
 	return 0;
 }
