@@ -6,6 +6,31 @@
 #include <ctype.h>
 #include <libproc2/pids.h>
 
+typedef struct {
+	int pid;
+	int ppid;
+} Proc;
+
+typedef struct {
+	Proc *proc;
+	size_t size;
+	size_t cap;
+} ArrayList;
+
+static int append(ArrayList *list, int pid, int ppid)
+{
+	if (list->size == list->cap) {
+		size_t ncap = list->cap ? list->cap * 2 : 64;
+		Proc *temp = (Proc *)realloc(list->proc,ncap*sizeof(*temp));
+		if (!temp) return 1;
+		list->proc = temp;
+		list->cap = ncap;
+	}
+	list->proc[list->size] = (Proc){ pid, ppid };
+	list->size++;
+	return 0;
+}
+
 static int strtoint(char *arg)
 {
 	int pid = 0;
