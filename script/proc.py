@@ -1,3 +1,4 @@
+#!/usr/bin/python3.15
 import sys
 import psutil
 
