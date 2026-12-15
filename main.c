@@ -51,7 +51,7 @@ static int takepicture(ArrayList *out)
 
 	for (int i = 0; i < all->counts->total; i++) {
 		struct pids_stack *s = all->stacks[i];
-		if (append(out, PIDS_VAL(PID, s_int, s), PIDS_VAL(PPID, s_int, s)) < 0) {
+		if (append(out, PIDS_VAL(PID, s_int, s), PIDS_VAL(PPID, s_int, s))) {
 			procps_pids_unref(&info);
 			return 1;
 		}
@@ -60,14 +60,14 @@ static int takepicture(ArrayList *out)
 	return 0;
 }
 
-static int constructtree(const ArrayList *picture, int psroot, ArrayList *pstree)
+static int constree(const ArrayList *picture, int psroot, ArrayList *pstree)
 {
-	if (append(pstree, psroot, 0) < 0) return 1;
+	if (append(pstree, psroot, 0)) return 1;
 	for (size_t i = 0; i < pstree->len; i++) {
 		int parent = pstree->proc[i].pid;
 		for (size_t j = 0; j < picture->len; j++) {
 			if (picture->proc[j].ppid != parent) continue;
-			if (append(pstree, picture->proc[j].pid, parent) < 0) return 1;
+			if (append(pstree, picture->proc[j].pid, parent)) return 1;
 		}
 	}
 	return 0;
@@ -115,6 +115,7 @@ static int getattr(char *dest, size_t destsize, const char *path, const char *ta
 		size_t vallen = strlen(value);
 		if (vallen >= destsize) {
 			printf("getattr: buffer not sufficient\n");
+			fclose(file);
 			return 1;
 		}
 		memcpy(dest,value,vallen);
@@ -140,7 +141,7 @@ static int rtpss(int pid, ull *pss)
 	char *end;
 	ull v = strtoull(charpss, &end, 10);
 	if (errno == ERANGE || strcmp(end, " kB") != 0) return 1;
-	*pss = v / 1024;
+	*pss = v;
 	return 0;
 }
 
@@ -173,15 +174,20 @@ int main(int argc, char **argv)
 	if (printPname(rootpid)) return 1;
 	ArrayList picture = {0}, pstree = {0};
 	ull pstotalpss = 0;
-	if ( takepicture(&picture) ||
-		constructtree(&picture, rootpid, &pstree)) return 1;
+	if (takepicture(&picture)) goto cleanup;
+
+	if (constree(&picture, rootpid, &pstree)) goto cleanup;
 
 	for (size_t i = 0; i < pstree.len; i++) {
 		int pid = pstree.proc[i].pid;
 		ull pss = 0;
-		if (rtpss(pid,&pss)) return 1;
+		if (rtpss(pid,&pss)) continue;
 		pstotalpss += pss;
 	}
 	printf("total process memory usage = %lluMB\n",pstotalpss);
+
+cleanup:
+	free(picture.proc);
+	free(pstree.proc);
 	return 0;
 }
