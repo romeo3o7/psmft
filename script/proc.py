@@ -3,11 +3,16 @@ import sys
 import psutil
 
 root = psutil.Process(int(sys.argv[1]))
-total = 0
+total_uss = 0
+total_pss = 0
+
 for p in [root, *root.children(recursive=True)]:
     try:
-        pss = p.memory_full_info().pss
-        total += pss
+        mem = p.memory_full_info()
+        total_uss += mem.uss
+        total_pss += mem.pss
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         continue
-print(total // 1024 // 1024, "MB")
+
+print(f"PSS: {total_pss // 1024 // 1024} MB")
+print(f"USS: {total_uss // 1024 // 1024} MB")

@@ -1,6 +1,7 @@
 #!/usr/bin/bash
-
 program=$1
-creturn=$(psmft $(pgrep -o $program))
-pyreturn=$($HOME/projects/psmft/script/proc.py $(pgrep -o $program))
-printf "p: %s\nC: %s\n" "$pyreturn" "$creturn"
+pid=$(pgrep -o $program)
+[[ -z $pid ]] && { printf "process not found\n"; exit 1; }
+creturn=$(psmft $pid)
+pyreturn=$($HOME/projects/psmft/script/proc.py $pid)
+printf "python:\n%s\nC:\n%s\n" "$pyreturn" "$creturn"
