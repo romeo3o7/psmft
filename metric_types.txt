@@ -1,0 +1,7 @@
+USS = Private_Clean + Private_Dirty
+PSS = USS + (Shared Pages ÷ Sharing Processes)
+RSS = USS + Full Size of All Shared Pages
+USS is process exact footprint. Stack + heap + unique external pages
+PSS is USS + shared external pages(Libraries for example) / the count of processes calling the same pages.
+RSS is useless
+USS and PSS are the only metrics that matter
