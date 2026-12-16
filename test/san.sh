@@ -3,7 +3,7 @@
 program=$1
 pid=$(pgrep -o $program)
 [[ -z $pid ]] && { printf "process not found\n"; exit 1; }
-creturn=$(psmft $pid)
-pyreturn=$($HOME/projects/psmft/script/proc.py $pid)
-shreturn=$($HOME/projects/psmft/script/proc.sh $pid)
+creturn=$(time psmft $pid)
+pyreturn=$(time $HOME/projects/psmft/script/proc.py $pid)
+shreturn=$(time $HOME/projects/psmft/script/proc.sh $pid)
 printf "python:\n%s\nC:\n%s\nbash:\n%s\n" "$pyreturn" "$creturn" "$shreturn"
