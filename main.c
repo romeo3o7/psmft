@@ -171,7 +171,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	if (printPname(rootpid)) return 1;
+	//if (printPname(rootpid)) return 1;
 	ArrayList picture = {0}, pstree = {0};
 	ull pstotalpss = 0;
 	if (takepicture(&picture)) goto cleanup;
@@ -184,7 +184,7 @@ int main(int argc, char **argv)
 		if (rtpss(pid,&pss)) continue;
 		pstotalpss += pss;
 	}
-	printf("total process memory usage = %lluMB\n",pstotalpss);
+	printf("%llu MB\n",pstotalpss / 1024);
 
 cleanup:
 	free(picture.proc);
