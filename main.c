@@ -126,12 +126,12 @@ static int getattr(char *dest, size_t destsize, const char *path, const char *ta
 	return 0;
 }
 
-static int rtpss(int pid, ull *pss)
+static int readsmap(int pid, ull *pss, char *type)
 {
 	char smapPath[sizeof("/proc/2147483647/smaps_rollup")];
 	snprintf(smapPath,sizeof(smapPath),"/proc/%d/smaps_rollup",pid);
 	char charpss[32] = {0};
-	if (getattr(charpss, sizeof(charpss), smapPath, "Pss")) return 1;
+	if (getattr(charpss, sizeof(charpss), smapPath, type)) return 1;
 	if (*charpss == '\0') {
 		printf("PSS Value possibly Missing for %d\n", pid);
 		return 1;
@@ -142,6 +142,17 @@ static int rtpss(int pid, ull *pss)
 	ull v = strtoull(charpss, &end, 10);
 	if (errno == ERANGE || strcmp(end, " kB") != 0) return 1;
 	*pss = v;
+	return 0;
+}
+
+static int rtuss(int pid, ull *uss)
+{
+	ull Private_Clean = 0;
+	ull Private_Dirty = 0;
+	if ( readsmap(pid,&Private_Clean,"Private_Clean") ||
+		readsmap(pid,&Private_Dirty,"Private_Dirty")) return 1;
+
+	*uss = Private_Clean + Private_Dirty;
 	return 0;
 }
 
@@ -173,18 +184,22 @@ int main(int argc, char **argv)
 
 	//if (printPname(rootpid)) return 1;
 	ArrayList picture = {0}, pstree = {0};
-	ull pstotalpss = 0;
+	ull pstotalpss = 0, pstotaluss = 0;
 	if (takepicture(&picture)) goto cleanup;
 
 	if (constree(&picture, rootpid, &pstree)) goto cleanup;
 
 	for (size_t i = 0; i < pstree.len; i++) {
 		int pid = pstree.proc[i].pid;
+		ull uss = 0;
 		ull pss = 0;
-		if (rtpss(pid,&pss)) continue;
+		if (readsmap(pid,&pss,"Pss")) continue;
+		if (rtuss(pid,&uss)) continue;
 		pstotalpss += pss;
+		pstotaluss += uss;
 	}
-	printf("%llu MB\n",pstotalpss / 1024);
+	printf("PSS: %llu MB\n", pstotalpss / 1024);
+	printf("USS: %llu MB\n", pstotaluss / 1024);
 
 cleanup:
 	free(picture.proc);
