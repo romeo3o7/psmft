@@ -1,8 +1,27 @@
 #!/usr/bin/bash
 # psmft i think should explicity require process id.
 # id infering is abit complex and messy
-ps_name=$1
-[[ -z "$1" ]] && exit 1
-ps_id=$(pgrep -o "$ps_name")
-[[ -z "$ps_id" ]] && { printf "process not found\n"; exit 1;}
-/home/romeo/projects/psmft/build/release/psmft "$ps_id"
+script_path=$(readlink -f "${BASH_SOURCE[0]}")
+script_dir=$(dirname "$script_path")
+
+if [[ -z "$1" ]]; then
+	exit 1
+fi
+
+ps=$1
+is_number=0
+if [[ $1 =~ ^[0-9]+$ ]]; then
+	is_number=1
+fi
+
+if [[ "$is_number" -eq 0 ]]; then
+	ps=$(pgrep -o "$ps")
+fi
+
+if [[ ! -f /proc/$ps/status  || -z "$ps" ]]; then
+	printf "process not found\n"
+	exit 1
+fi
+
+
+"$script_dir"/build/release/psmft "$ps"

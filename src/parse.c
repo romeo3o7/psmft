@@ -10,14 +10,14 @@ int readsmap(int pid, ull *pss, ull *uss)
 	*uss = 0;
 	char smapPath[sizeof("/proc/2147483647/smaps_rollup")];
 	snprintf(smapPath,sizeof(smapPath),"/proc/%d/smaps_rollup",pid);
+	const char *targetKey[] = {"Private_Clean","Pss","Private_Dirty"};
 
 	FILE *file = fopen(smapPath,"r");
 	if (!file) {
 		printf("open '%s' failed: %s\n",smapPath,strerror(errno));
 		return 1;
 	}
-		char *targetKey[] = {"Private_Clean","Pss","Private_Dirty"};
-		char line[256];
+	char line[256];
 
 	while (fgets(line, sizeof(line), file) != NULL)
 	{
@@ -35,11 +35,11 @@ int readsmap(int pid, ull *pss, ull *uss)
 		char *value =  sep + 1 ;
 		while(isspace((unsigned char)*value)) value++;
 		value[strcspn(value, "\n")] = '\0';
-		if (!isdigit((unsigned char)value[0])) return 1;
+		if (!isdigit((unsigned char)value[0])) { fclose(file); return 1; }
 		errno = 0;
 		char *end;
 		ull v = strtoull(value, &end, 10);
-		if (errno == ERANGE || strcmp(end, " kB") != 0) return 1;
+		if (errno == ERANGE || strcmp(end, " kB") != 0) { fclose(file); return 1; }
 
 		if (i % 2 == 0) *uss += v;
 		else *pss += v;

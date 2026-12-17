@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-[[ -z "$1" ]] && return 1
+[[ -z "$1" ]] && exit 1
 program=$1
 pid=$(pgrep -o $program)
 [[ -z $pid ]] && { printf "process not found\n"; exit 1; }
