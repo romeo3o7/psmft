@@ -1,20 +1,49 @@
+#include <fcntl.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
 #include <ctype.h>
 #include "include/parse.h"
 
+
+static int rdprocfile(int pid, char *fileName, char *databuffer, size_t buffersize)
+{
+	// size came from the size of /proc/PID_MAX/NAME_MAX\0
+	char smappath[280];
+	snprintf(smappath,sizeof(smappath),"/proc/%d/%s",pid,fileName);
+
+	int fd = open(smappath,O_RDONLY);
+	if (fd < 0) {
+		return 1;
+	}
+
+	ssize_t biread = read(fd,databuffer,buffersize);
+	if (biread  == -1) {
+		close(fd);
+		return 1;
+	}
+	close(fd);
+
+	if ((size_t)biread >= buffersize) {
+		return 1;
+	}
+	databuffer[biread] = '\0';
+	return 0;
+}
+
 int readsmap(int pid, ull *pss, ull *uss)
 {
 	*pss = 0;
 	*uss = 0;
-	char smapPath[sizeof("/proc/2147483647/smaps_rollup")];
-	snprintf(smapPath,sizeof(smapPath),"/proc/%d/smaps_rollup",pid);
 	const char *targetKey[] = {"Private_Clean","Pss","Private_Dirty"};
 
-	FILE *file = fopen(smapPath,"r");
+	char fdata[2056];
+	size_t fsize = sizeof(fdata);
+	if (rdprocfile(pid, "smaps_rollup", fdata, fsize)) return 1;
+
+	FILE *file = fmemopen(fdata, strlen(fdata), "r");
 	if (!file) {
-		printf("open '%s' failed: %s\n",smapPath,strerror(errno));
 		return 1;
 	}
 	char line[256];
@@ -44,6 +73,7 @@ int readsmap(int pid, ull *pss, ull *uss)
 		if (i % 2 == 0) *uss += v;
 		else *pss += v;
 	}
+	fclose(file);
 	return 0;
 }
 

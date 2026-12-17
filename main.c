@@ -17,18 +17,28 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
+	int status = 0;
 	//if (printPname(rootpid)) return 1;
 	ArrayList picture = {0}, pstree = {0};
 	ull pstotalpss = 0, pstotaluss = 0;
-	if (takepicture(&picture)) goto cleanup;
+	if (takepicture(&picture)) {
+		status = 1;
+		goto cleanup;
+	}
 
-	if (constree(&picture, rootpid, &pstree)) goto cleanup;
+	if (constree(&picture, rootpid, &pstree)) {
+		status = 1;
+		goto cleanup;
+	}
 
 	for (size_t i = 0; i < pstree.len; i++) {
 		int pid = pstree.proc[i].pid;
 		ull uss = 0;
 		ull pss = 0;
-		if (readsmap(pid,&pss,&uss)) continue;
+		if (readsmap(pid,&pss,&uss)) {
+			status = 1;
+			continue;
+		}
 		pstotalpss += pss;
 		pstotaluss += uss;
 	}
@@ -38,5 +48,5 @@ int main(int argc, char **argv)
 cleanup:
 	free(picture.proc);
 	free(pstree.proc);
-	return 0;
+	return status;
 }
