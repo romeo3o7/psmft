@@ -15,10 +15,10 @@ if [[ $1 =~ ^[0-9]+$ ]]; then
 fi
 
 if [[ "$is_number" -eq 0 ]]; then
-	ps=$(pgrep -o "$ps")
+	ps=$(pgrep -xo -- "$ps")
 fi
 
-if [[ ! -f /proc/$ps/status  || -z "$ps" ]]; then
+if [[ -z "$ps" || ! -f /proc/$ps/status ]]; then
 	printf "process not found\n"
 	exit 1
 fi
